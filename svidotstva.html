@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Генератор Свідоцтв досягнень (5–9 класи НУШ) — Автоімпорт з .docx / .xlsx</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Inter для інтерфейсу та PT Serif / Times для офіційного бланку -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+  
+  <!-- Mammoth.js для парсингу .docx у браузері -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  
+  <!-- SheetJS (xlsx) для парсингу .xlsx / .xls / .csv -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+    }
+
+    /* Офіційний стиль бланку А4 */
+    .a4-sheet {
+      width: 210mm;
+      min-height: 297mm;
+      background: #ffffff;
+      color: #000000;
+      font-family: 'Times New Roman', 'PT Serif', serif;
+      padding: 12mm 14mm;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+      margin: 0 auto;
+      position: relative;
+      box-sizing: border-box;
+    }
+
+    .official-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 9.5pt;
+      line-height: 1.2;
+    }
+
+    .official-table th,
+    .official-table td {
+      border: 1px solid #000000;
+      padding: 3px 5px;
+      vertical-align: middle;
+    }
+
+    .official-table th {
+      font-weight: bold;
+      text-align: center;
+      background-color: #f8fafc;
+    }
+
+    /* Стилі для друку / експорту в PDF */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm 10mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      #print-container {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      .a4-sheet {
+        width: 100% !important;
+        min-height: auto !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        page-break-after: always;
+        break-after: page;
+      }
+
+      .a4-sheet:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+
+      .official-table th {
+        background-color: #f3f4f6 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+
+    /* Зменшення масштабу попереднього перегляду на малих екранах */
+    @media screen and (max-width: 1280px) {
+      .preview-scaler {
+        transform: scale(0.85);
+        transform-origin: top center;
+      }
+    }
+    @media screen and (max-width: 768px) {
+      .preview-scaler {
+        transform: scale(0.55);
+        transform-origin: top left;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+  <!-- Сповіщення (Toast) замість alert() -->
+  <div id="toast-box" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-md pointer-events-none"></div>
+
+  <!-- Верхня панель навігації -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="award" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+            Свідоцтво досягнень <span class="text-blue-600">5–9 класи (НУШ)</span>
+          </h1>
+          <p class="text-xs text-slate-500">Автоматичне заповнення з файлів табелів (.docx / .xlsx)</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="loadDemoStudent()" class="px-3 py-2 text-xs sm:text-sm font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+          <i data-lucide="sparkles" class="w-4 h-4 text-amber-600"></i>
+          <span>Тестовий приклад (Новікова Є.О.)</span>
+        </button>
+
+        <button onclick="printSingle()" class="px-3.5 py-2 text-xs sm:text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          <span>Друк / PDF (Поточний)</span>
+        </button>
+
+        <button onclick="printAll()" class="px-3.5 py-2 text-xs sm:text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+          <i data-lucide="files" class="w-4 h-4"></i>
+          <span>Друкувати весь клас (<span id="total-count-badge">1</span>)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Основний робочий простір -->
+  <main class="no-print max-w-[1600px] mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    
+    <!-- ЛІВА ПАНЕЛЬ: Завантаження файлів, Список учнів та Редагування -->
+    <div class="lg:col-span-5 xl:col-span-4 space-y-5">
+
+      <!-- 1. Зона завантаження файлів -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <i data-lucide="upload-cloud" class="w-4 h-4 text-blue-600"></i>
+            1. Завантаження табелів (.docx / .xlsx)
+          </h2>
+          <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">Пакетне завантаження</span>
+        </div>
+
+        <label id="drop-zone" for="file-input" class="border-2 border-dashed border-blue-300 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50/80 rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition group">
+          <div class="w-11 h-11 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mb-2.5 group-hover:scale-105 transition">
+            <i data-lucide="file-up" class="w-5 h-5"></i>
+          </div>
+          <p class="text-sm font-semibold text-slate-800">Перетягніть файли сюди або натисніть</p>
+          <p class="text-xs text-slate-500 mt-1">Підтримуються файли <b>.docx</b> (Word табелі) або <b>.xlsx / .csv</b>.<br>Можна обрати одразу 25–30 файлів усього класу!</p>
+          <input id="file-input" type="file" multiple accept=".docx,.xlsx,.xls,.csv" class="hidden" onchange="handleFiles(this.files)" />
+        </label>
+
+        <!-- Статус завантаження -->
+        <div id="parse-status" class="hidden mt-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between">
+          <span id="parse-status-text">Завантажено учнів: 1</span>
+          <button onclick="clearAllStudents()" class="text-rose-600 hover:underline font-medium cursor-pointer">Очистити список</button>
+        </div>
+      </section>
+
+      <!-- 2. Список завантажених учнів -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <i data-lucide="users" class="w-4 h-4 text-blue-600"></i>
+            2. Учні класу (<span id="student-list-count">1</span>)
+          </h2>
+          <button onclick="addEmptyStudent()" class="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer">
+            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Додати вручну
+          </button>
+        </div>
+
+        <div id="student-list" class="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+          <!-- Генерується через JS -->
+        </div>
+      </section>
+
+      <!-- 3. Налаштування документа та редагування даних поточного учня -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+          <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-600"></i>
+            3. Параметри свідоцтва
+          </h2>
+          <!-- Перемикач типу бланку -->
+          <select id="template-mode" onchange="updateSettingsFromUI()" class="text-xs font-semibold bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="nush">Свідоцтво досягнень (НУШ 5–9)</option>
+            <option value="classic">Класичний табель / Виписка</option>
+          </select>
+        </div>
+
+        <!-- Вкладки редактора -->
+        <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+          <button type="button" onclick="switchTab('student')" id="tab-btn-student" class="py-1.5 px-2 rounded-lg bg-white text-blue-700 shadow-sm transition cursor-pointer">Учень і школа</button>
+          <button type="button" onclick="switchTab('grades')" id="tab-btn-grades" class="py-1.5 px-2 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">Предмети (<span id="subj-count-tab">0</span>)</button>
+          <button type="button" onclick="switchTab('skills')" id="tab-btn-skills" class="py-1.5 px-2 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">Уміння НУШ</button>
+        </div>
+
+        <!-- Вкладка 1: Учень і заклад освіти -->
+        <div id="tab-student" class="space-y-3 text-xs">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">ПІБ учня / учениці</label>
+            <input type="text" id="inp-student-name" oninput="updateCurrentStudentField('name', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 focus:outline-none font-medium" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Клас</label>
+              <input type="text" id="inp-class" oninput="updateCurrentStudentField('gradeClass', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 focus:outline-none" placeholder="8-А" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Навчальний рік</label>
+              <input type="text" id="inp-year" oninput="updateGlobalField('schoolYear', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 focus:outline-none" placeholder="2026/2027" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Повна назва закладу освіти</label>
+            <textarea id="inp-school" rows="2" oninput="updateGlobalField('schoolName', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 focus:outline-none"></textarea>
+          </div>
+
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Адреса закладу освіти</label>
+            <input type="text" id="inp-address" oninput="updateGlobalField('schoolAddress', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 focus:outline-none" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Директор закладу</label>
+              <input type="text" id="inp-director" oninput="updateGlobalField('director', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Класний керівник</label>
+              <input type="text" id="inp-teacher" oninput="updateGlobalField('teacher', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 focus:outline-none" placeholder="Прізвище І.П." />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Пропущено (І сем.)</label>
+              <input type="text" id="inp-abs-1" oninput="updateAttendance(0, this.value)" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-center" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Пропущено (ІІ сем.)</label>
+              <input type="text" id="inp-abs-2" oninput="updateAttendance(1, this.value)" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-center" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">З них по хворобі</label>
+              <input type="text" id="inp-sick" oninput="updateAttendance(2, this.value)" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-center" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Рішення педагогічної ради</label>
+            <input type="text" id="inp-decision" oninput="updateCurrentStudentField('decision', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Вкладка 2: Предмети та бали -->
+        <div id="tab-grades" class="hidden space-y-2.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500">Бали автоматично конвертуються у рівні НУШ</span>
+            <button type="button" onclick="addSubjectRow()" class="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg font-semibold cursor-pointer">+ Предмет</button>
+          </div>
+          <div id="subjects-editor-list" class="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+            <!-- Генерується через JS -->
+          </div>
+        </div>
+
+        <!-- Вкладка 3: Характеристика навчальної діяльності (Наскрізні уміння НУШ) -->
+        <div id="tab-skills" class="hidden space-y-2.5 text-xs">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-slate-500">Рівень сформованості умінь учня:</span>
+            <button type="button" onclick="applySkillsToAll()" class="text-blue-600 hover:underline font-semibold cursor-pointer" title="Застосувати ці оцінки умінь до всіх учнів класу">Застосувати до всіх</button>
+          </div>
+          <div id="skills-editor-list" class="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+            <!-- Генерується через JS -->
+          </div>
+        </div>
+
+      </section>
+    </div>
+
+    <!-- ПРАВА ПАНЕЛЬ: Живий попередній перегляд А4 -->
+    <div class="lg:col-span-7 xl:col-span-8 flex flex-col items-center">
+      <div class="w-full flex items-center justify-between mb-3 px-1">
+        <div class="flex items-center gap-2 text-xs text-slate-600">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+          <span>Попередній перегляд формату <b>A4</b> (готовий до друку або PDF)</span>
+        </div>
+        <div class="text-xs text-slate-500">
+          Учень <b id="preview-index-label">1 з 1</b>
+        </div>
+      </div>
+
+      <div class="w-full overflow-x-auto pb-10 flex justify-center">
+        <div id="preview-wrapper" class="preview-scaler">
+          <!-- Сюди рендериться поточний аркуш А4 -->
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Контейнер для друку (видимий лише під час @media print) -->
+  <div id="print-container" class="hidden"></div>
+
+  <script>
+    // Наскрізні уміння НУШ для 5-9 класів (згідно з наказом МОН)
+    const DEFAULT_NUSH_SKILLS = [
+      "Виявляє інтерес до навчання, пізнавальну активність",
+      "Сприймає, аналізує та критично оцінює інформацію",
+      "Висловлює власну думку усно і письмово, аргументує позицію",
+      "Працює в команді, співпрацює з іншими, толерантно спілкується",
+      "Виявляє ініціативність, творчий підхід до розв'язання завдань",
+      "Планує власну навчальну діяльність, здійснює самооцінювання",
+      "Дотримується правил безпечної поведінки та академічної доброчесності"
+    ];
+
+    // Глобальні налаштування закладу освіти (заповнені на основі зразка Криворізької гімназії №109)
+    let globalSettings = {
+      templateMode: 'nush', // 'nush' або 'classic'
+      schoolYear: '2026/2027',
+      schoolName: 'КРИВОРІЗЬКА ГІМНАЗІЯ №109 "ТЕМП" КРИВОРІЗЬКОЇ МІСЬКОЇ РАДИ',
+      schoolAddress: 'Дніпропетровська обл., Криворізький район, Криворізька ТГ, м. Кривий Ріг, Вулиця Ярослава Мудрого, 83',
+      director: 'КІСЛОВ СЕРГІЙ ЮРІЙОВИЧ',
+      teacher: ''
+    };
+
+    // Масив учнів
+    let students = [];
+    let currentStudentIndex = 0;
+
+    // Демонстраційний учень з прикріпленого файлу "Табель Новікова Єлизавета Олексіївна.docx"
+    function createDemoStudent() {
+      return {
+        id: 'demo-' + Date.now(),
+        name: 'Новікова Єлизавета Олексіївна',
+        gradeClass: '8',
+        decision: 'переведено до 9 класу',
+        attendance: {
+          sem1: '0',
+          sem2: '0',
+          year: '0',
+          sick1: '0',
+          sick2: '0',
+          sickYear: '0'
+        },
+        subjects: [
+          { name: 'Алгебра', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Англійська мова', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Безпековий практикум', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Біологія', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Географія', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Геометрія', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Зарубіжна література', sem1: '10', sem2: '', year: '', final: '' },
+          { name: "Здоров'я, безпека та добробут", sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Інтегрований курс «Історія: Україна і світ»', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Інтегрований курс «Мистецтво»', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Інформатика', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Міжгалузеві інтегровані курси. STEM', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Підприємництво і фінансова грамотність', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Технології', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Українська література', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Українська мова', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Фізика', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Фізична культура', sem1: '10', sem2: '', year: '', final: '' },
+          { name: 'Хімія', sem1: '10', sem2: '', year: '', final: '' }
+        ],
+        skills: DEFAULT_NUSH_SKILLS.map(label => ({
+          label,
+          level: 'Сформовано' // Варіанти: 'Сформовано', 'Формується', 'Потребує уваги'
+        }))
+      };
+    }
+
+    // Функція для показу красивих сповіщень
+    function showToast(message, type = 'success') {
+      const box = document.getElementById('toast-box');
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white border-rose-700'
+        : type === 'info'
+          ? 'bg-slate-800 text-white border-slate-900'
+          : 'bg-emerald-600 text-white border-emerald-700';
+
+      el.className = `${colors} border px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 transition-all duration-300 pointer-events-auto`;
+      el.innerHTML = `<span>${message}</span>`;
+      box.appendChild(el);
+
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 4000);
+    }
+
+    // Визначення рівня навчальних досягнень НУШ за 12-бальною шкалою
+    function getAchievementLevel(gradeStr) {
+      if (!gradeStr) return '—';
+      const cleaned = String(gradeStr).trim().toLowerCase();
+      if (cleaned === 'зар' || cleaned === 'зараховано') return 'Зараховано';
+      if (cleaned === 'зв' || cleaned === 'звільнений' || cleaned === 'звільнена') return 'Звільнено';
+      
+      const num = parseInt(cleaned, 10);
+      if (isNaN(num)) return gradeStr;
+      if (num >= 10 && num <= 12) return 'Високий';
+      if (num >= 7 && num <= 9) return 'Достатній';
+      if (num >= 4 && num <= 6) return 'Середній';
+      if (num >= 1 && num <= 3) return 'Початковий';
+      return '—';
+    }
+
+    // Отримання головного актуального балу для визначення рівня НУШ (пріоритет: Підсумкова -> Річна -> ІІ сем -> І сем)
+    function getEffectiveGrade(subj) {
+      return subj.final || subj.year || subj.sem2 || subj.sem1 || '';
+    }
+
+    // =========================================================================
+    // ПАРСИНГ ЗАВАНТАЖЕНИХ ФАЙЛІВ (.DOCX та .XLSX/.CSV)
+    // =========================================================================
+    async function handleFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+
+      const parsedStudents = [];
+      let errorCount = 0;
+
+      for (const file of fileList) {
+        const ext = file.name.split('.').pop().toLowerCase();
+        try {
+          if (ext === 'docx') {
+            const studentObj = await parseDocxReportCard(file);
+            if (studentObj) parsedStudents.push(studentObj);
+          } else if (['xlsx', 'xls', 'csv'].includes(ext)) {
+            const excelStudents = await parseExcelReportCard(file);
+            parsedStudents.push(...excelStudents);
+          } else {
+            showToast(`Формат .${ext} не підтримується. Завантажте .docx або .xlsx`, 'error');
+          }
+        } catch (err) {
+          console.error('Помилка читання файлу:', file.name, err);
+          errorCount++;
+        }
+      }
+
+      if (parsedStudents.length > 0) {
+        // Якщо зараз у списку лише початковий демо-учень і користувач завантажив свої файли — замінюємо демо-учня
+        if (students.length === 1 && String(students[0].id).startsWith('demo-')) {
+          students = parsedStudents;
+        } else {
+          students.push(...parsedStudents);
+        }
+        currentStudentIndex = 0;
+        syncFormWithCurrentStudent();
+        renderAllUI();
+
+        const statusBox = document.getElementById('parse-status');
+        const statusText = document.getElementById('parse-status-text');
+        statusBox.classList.remove('hidden');
+        statusText.innerHTML = `Успішно імпортовано учнів: <b>${parsedStudents.length}</b>`;
+        showToast(`Успішно завантажено табелів: ${parsedStudents.length}!`);
+      } else if (errorCount > 0) {
+        showToast('Не вдалося розпізнати структуру файлу. Перевірте формат табеля.', 'error');
+      }
+
+      document.getElementById('file-input').value = '';
+    }
+
+    // Парсер Word-табелів (.docx) через mammoth.js
+    async function parseDocxReportCard(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await mammoth.convertToHtml({ arrayBuffer });
+      const htmlString = result.value;
+
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlString, 'text/html');
+      const fullText = doc.body.innerText || doc.body.textContent || '';
+      const lines = fullText.split('\n').map(l => l.trim()).filter(Boolean);
+
+      // 1. Витягуємо навчальний рік (наприклад: "за 2026/2027 навчальний рік")
+      const yearMatch = fullText.match(/за\s*(\d{4}\s*[\/\-]\s*\d{4})\s*навчальний/i);
+      if (yearMatch) {
+        globalSettings.schoolYear = yearMatch[1].replace(/\s+/g, '');
+      }
+
+      // 2. Витягуємо клас (наприклад: "учня (учениці) 8-- класу" або "8-А класу")
+      let gradeClass = '8';
+      const classMatch = fullText.match(/учня\s*\(?учениці\)?\s*([0-9]{1,2}[А-ЯІЇЄҐа-яіїєґ\-]*)\s*класу/i);
+      if (classMatch) {
+        gradeClass = classMatch[1].replace(/\-+$/, '').trim();
+      }
+
+      // 3. Витягуємо назву закладу освіти та адресу
+      const schoolMatch = fullText.match(/класу\s*\n+([^\n]+)\s*\n+\(назва загальноосвітнього/i);
+      if (schoolMatch && schoolMatch[1].trim().length > 5) {
+        globalSettings.schoolName = schoolMatch[1].trim();
+      }
+
+      const addrMatch = fullText.match(/\(назва загальноосвітнього[^\)]*\)\s*\n+([^\n]+)\s*\n+\(адреса\)/i);
+      if (addrMatch && addrMatch[1].trim().length > 5) {
+        globalSettings.schoolAddress = addrMatch[1].trim();
+      }
+
+      // 4. Витягуємо ПІБ учня (рядок перед "(прізвище, ім’я, по батькові учня)" або з назви файлу)
+      let studentName = '';
+      const pibMatch = fullText.match(/\n([^\n]+)\s*\n+\(прізвище,\s*ім[’'`]я,\s*по\s*батькові/i);
+      if (pibMatch && pibMatch[1].trim().length > 3) {
+        studentName = pibMatch[1].trim();
+      } else {
+        // Резерв: з назви файлу "Табель Новікова Єлизавета Олексіївна.docx"
+        studentName = file.name
+          .replace(/\.docx$/i, '')
+          .replace(/^табель[\s_\-]*/i, '')
+          .trim();
+      }
+
+      // 5. Витягуємо ПІБ директора (наприклад: "Директор школи КІСЛОВ СЕРГІЙ ЮРІЙОВИЧ")
+      const dirMatch = fullText.match(/Директор\s*(?:школи|закладу)?\s+([А-ЯІЇЄҐA-Z][А-ЯІЇЄҐа-яіїєґA-Za-z'\-\s]{4,45})/i);
+      if (dirMatch) {
+        const cleanDir = dirMatch[1].split('\n')[0].trim();
+        if (cleanDir.length > 4) {
+          globalSettings.director = cleanDir;
+        }
+      }
+
+      // 6. Парсимо таблицю предметів та оцінок
+      const subjects = [];
+      const attendance = { sem1: '0', sem2: '0', year: '0', sick1: '0', sick2: '0', sickYear: '0' };
+      const tables = doc.querySelectorAll('table');
+
+      const ignoreKeywords = [
+        'предмети', 'бали', 'за семестр', 'інваріантна складова', 'варіативна складова',
+        'підпис кл', 'підпис батьків', 'рішення педагогічної', 'директор школи', 'м. п.'
+      ];
+
+      tables.forEach(table => {
+        const rows = table.querySelectorAll('tr');
+        rows.forEach(row => {
+          const cells = Array.from(row.querySelectorAll('td, th')).map(c => c.textContent.replace(/\s+/g, ' ').trim());
+          if (cells.length < 2) return;
+
+          const firstCell = cells[0];
+          if (!firstCell) return;
+          const lowerFirst = firstCell.toLowerCase();
+
+          // Перевірка на рядки відвідуваності
+          if (lowerFirst.includes('пропущених навчальних днів')) {
+            attendance.sem1 = cells[1] || '0';
+            attendance.sem2 = cells[2] || '0';
+            attendance.year = cells[3] || '0';
+            return;
+          }
+          if (lowerFirst.includes('по хворобі')) {
+            attendance.sick1 = cells[1] || '0';
+            attendance.sick2 = cells[2] || '0';
+            attendance.sickYear = cells[3] || '0';
+            return;
+          }
+
+          // Пропускаємо службові заголовки таблиці
+          if (ignoreKeywords.some(kw => lowerFirst.includes(kw))) return;
+          if (/^(і|ii|іі|річні|дпа|підсумкові)$/i.test(lowerFirst)) return;
+
+          // Якщо є назва предмету
+          const sem1 = cleanGradeCell(cells[1]);
+          const sem2 = cleanGradeCell(cells[2]);
+          const year = cleanGradeCell(cells[3]);
+          // У таблиці табеля колонки: [0]=Предмет, [1]=І сем, [2]=ІІ сем, [3]=Річні, [4]=Практика, [5]=ДПА, [6]=Підсумкові
+          const finalGrade = cleanGradeCell(cells[6] || cells[4] || '');
+
+          subjects.push({
+            name: firstCell,
+            sem1,
+            sem2,
+            year,
+            final: finalGrade
+          });
+        });
+      });
+
+      const nextGradeNum = parseInt(gradeClass, 10);
+      const decisionText = !isNaN(nextGradeNum) ? `переведено до ${nextGradeNum + 1} класу` : 'переведено на наступний рік';
+
+      return {
+        id: 'stu-' + Math.random().toString(36).slice(2, 9),
+        name: studentName || 'Учень без імені',
+        gradeClass,
+        decision: decisionText,
+        attendance,
+        subjects: subjects.length > 0 ? subjects : createDemoStudent().subjects,
+        skills: DEFAULT_NUSH_SKILLS.map(label => ({ label, level: 'Сформовано' }))
+      };
+    }
+
+    function cleanGradeCell(val) {
+      if (!val) return '';
+      const cleaned = val.replace(/\u00a0/g, '').trim();
+      if (cleaned === '-' || cleaned === '—') return '';
+      return cleaned;
+    }
+
+    // Парсер Excel / CSV файлів (.xlsx, .xls, .csv)
+    async function parseExcelReportCard(file) {
+      const data = await file.arrayBuffer();
+      const workbook = XLSX.read(data, { type: 'array' });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+
+      if (!rows || rows.length < 2) return [];
+
+      // Перевіряємо формат:
+      // Варіант А: Таблиця класу (1 рядок = 1 учень, колонки: ПІБ | Алгебра | Укр. мова | ...)
+      // Варіант Б: Табель 1 учня (як у Word: Предмет | І сем | ІІ сем | Річна)
+      const headerRow = rows[0].map(c => String(c).trim());
+      const isBatchTable = headerRow.some(h => /^(піб|прізвище|учень|учениця)/i.test(h));
+
+      if (isBatchTable) {
+        const pibColIdx = headerRow.findIndex(h => /^(піб|прізвище|учень|учениця)/i.test(h));
+        const classColIdx = headerRow.findIndex(h => /^клас/i.test(h));
+        const resultStudents = [];
+
+        for (let r = 1; r < rows.length; r++) {
+          const row = rows[r];
+          const studentName = String(row[pibColIdx] || '').trim();
+          if (!studentName) continue;
+
+          const subjects = [];
+          for (let c = 0; c < headerRow.length; c++) {
+            if (c === pibColIdx || c === classColIdx || !headerRow[c]) continue;
+            const gradeVal = String(row[c] || '').trim();
+            subjects.push({
+              name: headerRow[c],
+              sem1: gradeVal,
+              sem2: '',
+              year: gradeVal,
+              final: ''
+            });
+          }
+
+          resultStudents.push({
+            id: 'xls-' + r + '-' + Date.now(),
+            name: studentName,
+            gradeClass: classColIdx >= 0 ? String(row[classColIdx] || '8') : '8',
+            decision: 'переведено на наступний рік',
+            attendance: { sem1: '0', sem2: '0', year: '0', sick1: '0', sick2: '0', sickYear: '0' },
+            subjects,
+            skills: DEFAULT_NUSH_SKILLS.map(label => ({ label, level: 'Сформовано' }))
+          });
+        }
+        return resultStudents;
+      } else {
+        // Формат індивідуального табеля в Excel
+        const subjects = [];
+        for (let r = 1; r < rows.length; r++) {
+          const subjName = String(rows[r][0] || '').trim();
+          if (!subjName || subjName.toLowerCase().includes('предмет')) continue;
+          subjects.push({
+            name: subjName,
+            sem1: String(rows[r][1] || '').trim(),
+            sem2: String(rows[r][2] || '').trim(),
+            year: String(rows[r][3] || '').trim(),
+            final: String(rows[r][4] || '').trim()
+          });
+        }
+        return [{
+          id: 'xls-single-' + Date.now(),
+          name: file.name.replace(/\.(xlsx|xls|csv)$/i, '').replace(/^табель[\s_\-]*/i, ''),
+          gradeClass: '8',
+          decision: 'переведено на наступний рік',
+          attendance: { sem1: '0', sem2: '0', year: '0', sick1: '0', sick2: '0', sickYear: '0' },
+          subjects,
+          skills: DEFAULT_NUSH_SKILLS.map(label => ({ label, level: 'Сформовано' }))
+        }];
+      }
+    }
+
+    // =========================================================================
+    // УПРАВЛІННЯ СТАНОМ ТА ІНТЕРФЕЙСОМ
+    // =========================================================================
+    function getCurrentStudent() {
+      return students[currentStudentIndex];
+    }
+
+    function selectStudent(index) {
+      currentStudentIndex = index;
+      syncFormWithCurrentStudent();
+      renderAllUI();
+    }
+
+    function loadDemoStudent() {
+      students = [createDemoStudent()];
+      currentStudentIndex = 0;
+      syncFormWithCurrentStudent();
+      renderAllUI();
+      showToast('Завантажено тестовий табель: Новікова Єлизавета Олексіївна');
+    }
+
+    function addEmptyStudent() {
+      const templateSubjects = getCurrentStudent()
+        ? getCurrentStudent().subjects.map(s => ({ name: s.name, sem1: '', sem2: '', year: '', final: '' }))
+        : createDemoStudent().subjects.map(s => ({ name: s.name, sem1: '', sem2: '', year: '', final: '' }));
+
+      students.push({
+        id: 'manual-' + Date.now(),
+        name: `Новий учень ${students.length + 1}`,
+        gradeClass: getCurrentStudent()?.gradeClass || '8',
+        decision: 'переведено на наступний рік',
+        attendance: { sem1: '0', sem2: '0', year: '0', sick1: '0', sick2: '0', sickYear: '0' },
+        subjects: templateSubjects,
+        skills: DEFAULT_NUSH_SKILLS.map(label => ({ label, level: 'Сформовано' }))
+      });
+      currentStudentIndex = students.length - 1;
+      syncFormWithCurrentStudent();
+      renderAllUI();
+    }
+
+    function removeStudent(index, event) {
+      event.stopPropagation();
+      if (students.length <= 1) {
+        showToast('У списку має залишатися хоча б один учень.', 'info');
+        return;
+      }
+      students.splice(index, 1);
+      if (currentStudentIndex >= students.length) {
+        currentStudentIndex = students.length - 1;
+      }
+      syncFormWithCurrentStudent();
+      renderAllUI();
+    }
+
+    function clearAllStudents() {
+      students = [createDemoStudent()];
+      currentStudentIndex = 0;
+      document.getElementById('parse-status').classList.add('hidden');
+      syncFormWithCurrentStudent();
+      renderAllUI();
+      showToast('Список очищено, повернуто базовий шаблон.', 'info');
+    }
+
+    function syncFormWithCurrentStudent() {
+      const stu = getCurrentStudent();
+      if (!stu) return;
+
+      document.getElementById('template-mode').value = globalSettings.templateMode;
+      document.getElementById('inp-student-name').value = stu.name;
+      document.getElementById('inp-class').value = stu.gradeClass;
+      document.getElementById('inp-year').value = globalSettings.schoolYear;
+      document.getElementById('inp-school').value = globalSettings.schoolName;
+      document.getElementById('inp-address').value = globalSettings.schoolAddress;
+      document.getElementById('inp-director').value = globalSettings.director;
+      document.getElementById('inp-teacher').value = globalSettings.teacher;
+      document.getElementById('inp-abs-1').value = stu.attendance.sem1;
+      document.getElementById('inp-abs-2').value = stu.attendance.sem2;
+      document.getElementById('inp-sick').value = stu.attendance.sickYear || stu.attendance.sick1;
+      document.getElementById('inp-decision').value = stu.decision;
+    }
+
+    function updateCurrentStudentField(field, value) {
+      const stu = getCurrentStudent();
+      if (!stu) return;
+      stu[field] = value;
+      renderStudentList();
+      renderPreview();
+    }
+
+    function updateGlobalField(field, value) {
+      globalSettings[field] = value;
+      renderPreview();
+    }
+
+    function updateSettingsFromUI() {
+      globalSettings.templateMode = document.getElementById('template-mode').value;
+      renderPreview();
+    }
+
+    function updateAttendance(idx, value) {
+      const stu = getCurrentStudent();
+      if (!stu) return;
+      if (idx === 0) stu.attendance.sem1 = value;
+      if (idx === 1) stu.attendance.sem2 = value;
+      if (idx === 2) {
+        stu.attendance.sick1 = value;
+        stu.attendance.sickYear = value;
+      }
+      renderPreview();
+    }
+
+    function updateSubjectField(subjIdx, field, value) {
+      const stu = getCurrentStudent();
+      if (!stu || !stu.subjects[subjIdx]) return;
+      stu.subjects[subjIdx][field] = value;
+      renderPreview();
+    }
+
+    function addSubjectRow() {
+      const stu = getCurrentStudent();
+      if (!stu) return;
+      stu.subjects.push({ name: 'Новий предмет', sem1: '', sem2: '', year: '', final: '' });
+      renderSubjectsEditor();
+      renderPreview();
+    }
+
+    function removeSubjectRow(subjIdx) {
+      const stu = getCurrentStudent();
+      if (!stu) return;
+      stu.subjects.splice(subjIdx, 1);
+      renderSubjectsEditor();
+      renderPreview();
+    }
+
+    function updateSkillLevel(skillIdx, level) {
+      const stu = getCurrentStudent();
+      if (!stu) return;
+      stu.skills[skillIdx].level = level;
+      renderPreview();
+    }
+
+    function applySkillsToAll() {
+      const currentSkills = getCurrentStudent()?.skills;
+      if (!currentSkills) return;
+      students.forEach(s => {
+        s.skills = currentSkills.map(sk => ({ ...sk }));
+      });
+      showToast('Характеристику наскрізних умінь застосовано для всіх учнів класу!');
+    }
+
+    function switchTab(tabName) {
+      ['student', 'grades', 'skills'].forEach(t => {
+        const panel = document.getElementById('tab-' + t);
+        const btn = document.getElementById('tab-btn-' + t);
+        if (t === tabName) {
+          panel.classList.remove('hidden');
+          btn.className = 'py-1.5 px-2 rounded-lg bg-white text-blue-700 shadow-sm transition cursor-pointer';
+        } else {
+          panel.classList.add('hidden');
+          btn.className = 'py-1.5 px-2 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer';
+        }
+      });
+    }
+
+    function renderAllUI() {
+      renderStudentList();
+      renderSubjectsEditor();
+      renderSkillsEditor();
+      renderPreview();
+
+      document.getElementById('total-count-badge').textContent = students.length;
+      document.getElementById('student-list-count').textContent = students.length;
+      document.getElementById('preview-index-label').textContent = `${currentStudentIndex + 1} з ${students.length}`;
+    }
+
+    function renderStudentList() {
+      const container = document.getElementById('student-list');
+      container.innerHTML = '';
+
+      students.forEach((stu, idx) => {
+        const isActive = idx === currentStudentIndex;
+        const item = document.createElement('div');
+        item.onclick = () => selectStudent(idx);
+        item.className = `flex items-center justify-between px-3 py-2 rounded-xl border text-xs cursor-pointer transition ${
+          isActive
+            ? 'bg-blue-50 border-blue-400 text-blue-900 font-semibold shadow-xs'
+            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+        }`;
+
+        item.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+              isActive ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
+            }">${idx + 1}</span>
+            <span class="truncate">${escapeHtml(stu.name)}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 shrink-0">${escapeHtml(stu.gradeClass)} кл.</span>
+          </div>
+          <button onclick="removeStudent(${idx}, event)" title="Видалити учня" class="text-slate-400 hover:text-rose-600 p-1 rounded transition cursor-pointer">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          </button>
+        `;
+        container.appendChild(item);
+      });
+
+      lucide.createIcons();
+    }
+
+    function renderSubjectsEditor() {
+      const stu = getCurrentStudent();
+      const container = document.getElementById('subjects-editor-list');
+      document.getElementById('subj-count-tab').textContent = stu ? stu.subjects.length : 0;
+      container.innerHTML = '';
+      if (!stu) return;
+
+      stu.subjects.forEach((subj, idx) => {
+        const row = document.createElement('div');
+        row.className = 'p-2 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5';
+        row.innerHTML = `
+          <div class="flex items-center gap-1.5">
+            <input type="text" value="${escapeAttr(subj.name)}" oninput="updateSubjectField(${idx}, 'name', this.value)" class="flex-1 px-2 py-1 rounded-lg border border-slate-300 bg-white font-medium text-slate-800" placeholder="Назва предмета" />
+            <button type="button" onclick="removeSubjectRow(${idx})" class="text-slate-400 hover:text-rose-600 p-1 cursor-pointer" title="Видалити предмет">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <div>
+              <span class="block text-[10px] text-slate-500 text-center">І сем.</span>
+              <input type="text" value="${escapeAttr(subj.sem1)}" oninput="updateSubjectField(${idx}, 'sem1', this.value)" class="w-full px-1.5 py-1 rounded-lg border border-slate-300 bg-white text-center font-semibold" />
+            </div>
+            <div>
+              <span class="block text-[10px] text-slate-500 text-center">ІІ сем.</span>
+              <input type="text" value="${escapeAttr(subj.sem2)}" oninput="updateSubjectField(${idx}, 'sem2', this.value)" class="w-full px-1.5 py-1 rounded-lg border border-slate-300 bg-white text-center font-semibold" />
+            </div>
+            <div>
+              <span class="block text-[10px] text-slate-500 text-center">Річна</span>
+              <input type="text" value="${escapeAttr(subj.year)}" oninput="updateSubjectField(${idx}, 'year', this.value)" class="w-full px-1.5 py-1 rounded-lg border border-slate-300 bg-white text-center font-semibold" />
+            </div>
+            <div>
+              <span class="block text-[10px] text-slate-500 text-center">Підсумк.</span>
+              <input type="text" value="${escapeAttr(subj.final)}" oninput="updateSubjectField(${idx}, 'final', this.value)" class="w-full px-1.5 py-1 rounded-lg border border-slate-300 bg-white text-center font-semibold" />
+            </div>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+
+      lucide.createIcons();
+    }
+
+    function renderSkillsEditor() {
+      const stu = getCurrentStudent();
+      const container = document.getElementById('skills-editor-list');
+      container.innerHTML = '';
+      if (!stu) return;
+
+      stu.skills.forEach((sk, idx) => {
+        const div = document.createElement('div');
+        div.className = 'p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5';
+        div.innerHTML = `
+          <div class="font-medium text-slate-700 leading-snug">${escapeHtml(sk.label)}</div>
+          <select onchange="updateSkillLevel(${idx}, this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800">
+            <option value="Сформовано" ${sk.level === 'Сформовано' ? 'selected' : ''}>Сформовано</option>
+            <option value="Формується" ${sk.level === 'Формується' ? 'selected' : ''}>Формується</option>
+            <option value="Потребує уваги" ${sk.level === 'Потребує уваги' ? 'selected' : ''}>Потребує уваги</option>
+          </select>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    // =========================================================================
+    // ГЕНЕРАЦІЯ ОФІЦІЙНОГО БЛАНКУ А4 (СВІДОЦТВО ДОСЯГНЕНЬ НУШ / КЛАСИЧНИЙ ТАБЕЛЬ)
+    // =========================================================================
+    function generateCertificateHTML(stu) {
+      const isNush = globalSettings.templateMode === 'nush';
+
+      // Рядки предметів
+      const subjectRowsHTML = stu.subjects.map((subj, idx) => {
+        const effectiveGrade = getEffectiveGrade(subj);
+        const levelText = getAchievementLevel(effectiveGrade);
+
+        if (isNush) {
+          return `
+            <tr>
+              <td style="text-align: center; width: 24px;">${idx + 1}</td>
+              <td style="text-align: left; font-weight: 500;">${escapeHtml(subj.name)}</td>
+              <td style="text-align: center; width: 46px;">${escapeHtml(subj.sem1)}</td>
+              <td style="text-align: center; width: 46px;">${escapeHtml(subj.sem2)}</td>
+              <td style="text-align: center; width: 46px; font-weight: bold;">${escapeHtml(subj.year)}</td>
+              <td style="text-align: center; width: 52px; font-weight: bold;">${escapeHtml(subj.final)}</td>
+              <td style="text-align: center; width: 88px; font-weight: bold;">${escapeHtml(levelText)}</td>
+            </tr>
+          `;
+        } else {
+          return `
+            <tr>
+              <td style="text-align: center; width: 24px;">${idx + 1}</td>
+              <td style="text-align: left;">${escapeHtml(subj.name)}</td>
+              <td style="text-align: center; width: 52px;">${escapeHtml(subj.sem1)}</td>
+              <td style="text-align: center; width: 52px;">${escapeHtml(subj.sem2)}</td>
+              <td style="text-align: center; width: 56px; font-weight: bold;">${escapeHtml(subj.year)}</td>
+              <td style="text-align: center; width: 64px; font-weight: bold;">${escapeHtml(subj.final)}</td>
+            </tr>
+          `;
+        }
+      }).join('');
+
+      // Блок характеристики наскрізних умінь (для режиму НУШ 5-9)
+      const nushSkillsBlock = isNush ? `
+        <div style="margin-top: 8px;">
+          <div style="font-size: 9.5pt; font-weight: bold; text-transform: uppercase; margin-bottom: 3px;">
+            І. Характеристика навчальної діяльності (наскрізні уміння)
+          </div>
+          <table class="official-table" style="font-size: 8.8pt;">
+            <thead>
+              <tr>
+                <th style="text-align: left;">Критерії оцінювання сформованості умінь</th>
+                <th style="width: 82px;">Сформовано</th>
+                <th style="width: 82px;">Формується</th>
+                <th style="width: 96px;">Потребує уваги</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${stu.skills.map(sk => `
+                <tr>
+                  <td>${escapeHtml(sk.label)}</td>
+                  <td style="text-align: center; font-weight: bold;">${sk.level === 'Сформовано' ? '✓' : ''}</td>
+                  <td style="text-align: center; font-weight: bold;">${sk.level === 'Формується' ? '✓' : ''}</td>
+                  <td style="text-align: center; font-weight: bold;">${sk.level === 'Потребує уваги' ? '✓' : ''}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : '';
+
+      const tableHeaderHTML = isNush ? `
+        <thead>
+          <tr>
+            <th rowspan="2" style="width: 24px;">№</th>
+            <th rowspan="2" style="text-align: left;">Навчальні предмети / інтегровані курси</th>
+            <th colspan="4">Бали (1–12)</th>
+            <th rowspan="2" style="width: 88px;">Рівень досягнень</th>
+          </tr>
+          <tr>
+            <th style="width: 46px;">І сем.</th>
+            <th style="width: 46px;">ІІ сем.</th>
+            <th style="width: 46px;">Річна</th>
+            <th style="width: 52px;">Підсумк.</th>
+          </tr>
+        </thead>
+      ` : `
+        <thead>
+          <tr>
+            <th rowspan="2" style="width: 24px;">№</th>
+            <th rowspan="2" style="text-align: left;">Предмети</th>
+            <th colspan="2">За семестр</th>
+            <th rowspan="2" style="width: 56px;">Річні</th>
+            <th rowspan="2" style="width: 64px;">Підсумкові</th>
+          </tr>
+          <tr>
+            <th style="width: 52px;">І</th>
+            <th style="width: 52px;">ІІ</th>
+          </tr>
+        </thead>
+      `;
+
+      return `
+        <div class="a4-sheet">
+          <!-- Шапка документа (без герба та напису МОН) -->
+          <div style="text-align: center; margin-top: 6px; margin-bottom: 8px;">
+            <div style="font-size: 13pt; font-weight: bold; letter-spacing: 1px;">
+              ${isNush ? 'СВІДОЦТВО ДОСЯГНЕНЬ' : 'ТАБЕЛЬ успішності, поведінки та відвідування школи'}
+            </div>
+            <div style="font-size: 10pt; margin-top: 2px;">
+              учня (учениці) <b><u>&nbsp;${escapeHtml(stu.gradeClass)}&nbsp;</u></b> класу за <b><u>&nbsp;${escapeHtml(globalSettings.schoolYear)}&nbsp;</u></b> навчальний рік
+            </div>
+          </div>
+
+          <!-- Реквізити закладу освіти та ПІБ учня -->
+          <div style="font-size: 9.5pt; line-height: 1.35; margin-bottom: 6px;">
+            <div style="text-align: center; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 1px;">
+              ${escapeHtml(globalSettings.schoolName)}
+            </div>
+            <div style="text-align: center; font-size: 7.5pt; color: #333; margin-bottom: 3px;">
+              (найменування закладу загальної середньої освіти)
+            </div>
+
+            ${globalSettings.schoolAddress ? `
+              <div style="text-align: center; font-size: 8.5pt; border-bottom: 1px solid #000; padding-bottom: 1px;">
+                ${escapeHtml(globalSettings.schoolAddress)}
+              </div>
+              <div style="text-align: center; font-size: 7.5pt; color: #333; margin-bottom: 4px;">
+                (місцезнаходження закладу освіти)
+              </div>
+            ` : ''}
+
+            <div style="text-align: center; font-size: 11pt; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 1px; margin-top: 2px;">
+              ${escapeHtml(stu.name)}
+            </div>
+            <div style="text-align: center; font-size: 7.5pt; color: #333;">
+              (прізвище, власне ім’я, по батькові (за наявності) учня / учениці)
+            </div>
+          </div>
+
+          <!-- Блок І: Характеристика навчальної діяльності (тільки для НУШ) -->
+          ${nushSkillsBlock}
+
+          <!-- Блок ІІ: Предметні результати навчання -->
+          <div style="margin-top: 8px;">
+            ${isNush ? `
+              <div style="font-size: 9.5pt; font-weight: bold; text-transform: uppercase; margin-bottom: 3px;">
+                ІІ. Оцінювання результатів навчання з предметів / інтегрованих курсів
+              </div>
+            ` : ''}
+            <table class="official-table">
+              ${tableHeaderHTML}
+              <tbody>
+                ${subjectRowsHTML}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Відвідування та підписи -->
+          <div style="margin-top: 8px; font-size: 9pt;">
+            <table class="official-table" style="font-size: 8.8pt;">
+              <tr>
+                <td style="font-weight: bold;">Кількість пропущених навчальних днів:</td>
+                <td style="text-align: center;">І семестр: <b>${escapeHtml(stu.attendance.sem1 || '0')}</b></td>
+                <td style="text-align: center;">ІІ семестр: <b>${escapeHtml(stu.attendance.sem2 || '0')}</b></td>
+                <td style="text-align: center;">З них по хворобі: <b>${escapeHtml(stu.attendance.sickYear || stu.attendance.sick1 || '0')}</b></td>
+              </tr>
+            </table>
+
+            <div style="margin-top: 7px; line-height: 1.4;">
+              <div>
+                Рішення педагогічної ради: <b><u>&nbsp;${escapeHtml(stu.decision)}&nbsp;</u></b>
+              </div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 14px; font-size: 9.2pt;">
+              <div style="width: 48%;">
+                <div style="margin-bottom: 10px;">
+                  Класний керівник: _______________ <span style="font-size: 8.5pt;">${escapeHtml(globalSettings.teacher)}</span>
+                </div>
+                <div>
+                  Ознайомлений(а) (батьки): ______________________
+                </div>
+              </div>
+
+              <div style="width: 48%; text-align: right;">
+                <div style="margin-bottom: 10px;">
+                  Директор закладу: ____________ <b>${escapeHtml(globalSettings.director)}</b>
+                </div>
+                <div style="padding-right: 45px; font-weight: bold;">
+                  М. П.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPreview() {
+      const stu = getCurrentStudent();
+      const wrapper = document.getElementById('preview-wrapper');
+      if (!stu) {
+        wrapper.innerHTML = '';
+        return;
+      }
+      wrapper.innerHTML = generateCertificateHTML(stu);
+    }
+
+    // Друк поточного учня (збереження в PDF)
+    function printSingle() {
+      const stu = getCurrentStudent();
+      if (!stu) return;
+      const printContainer = document.getElementById('print-container');
+      printContainer.innerHTML = generateCertificateHTML(stu);
+      window.print();
+    }
+
+    // Пакетний друк усіх учнів класу (кожен учень на новому аркуші А4)
+    function printAll() {
+      if (!students || students.length === 0) return;
+      const printContainer = document.getElementById('print-container');
+      printContainer.innerHTML = students.map(stu => generateCertificateHTML(stu)).join('');
+      window.print();
+    }
+
+    // Допоміжні функції екранування HTML
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str);
+    }
+
+    // Drag & Drop обробники для зони завантаження
+    function setupDragAndDrop() {
+      const dropZone = document.getElementById('drop-zone');
+      ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, e => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+      });
+
+      ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, () => {
+          dropZone.classList.add('border-blue-600', 'bg-blue-100/70');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, () => {
+          dropZone.classList.remove('border-blue-600', 'bg-blue-100/70');
+        });
+      });
+
+      dropZone.addEventListener('drop', e => {
+        const dt = e.dataTransfer;
+        if (dt && dt.files) {
+          handleFiles(dt.files);
+        }
+      });
+    }
+
+    // Ініціалізація при завантаженні сторінки
+    window.addEventListener('DOMContentLoaded', () => {
+      setupDragAndDrop();
+      students = [createDemoStudent()];
+      currentStudentIndex = 0;
+      syncFormWithCurrentStudent();
+      renderAllUI();
+    });
+  </script>
+</body>
+</html>
